@@ -715,14 +715,118 @@ def run_tool(name, args):
 # --------------------------------------------------------------------------
 # Voz
 # --------------------------------------------------------------------------
-def speak(text):
-    """Habla con la voz de Windows (gratis, sin instalar nada)."""
-    ps = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-          "try { $s.SelectVoiceByHints('NotSet','NotSet',0,[System.Globalization.CultureInfo]'es-ES') } catch {}; "
-          "$s.Speak($env:JARVIS_SAY)")
+# --- Voz de Jarvis ---------------------------------------------------------
+# 1) Voz neuronal masculina de Microsoft (la de "leer en voz alta" de Edge): gratis, sin clave, muy natural.
+# 2) Si no hay internet o falla: voz masculina de Windows (sin conexion).
+EDGE_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
+EDGE_VERSION = "143.0.3650.75"
+EDGE_ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold"
+EDGE_UA = (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+           f"Chrome/{EDGE_VERSION.split('.')[0]}.0.0.0 Safari/537.36 Edg/{EDGE_VERSION.split('.')[0]}.0.0.0")
+VOICE = os.environ.get("JARVIS_VOICE", "es-ES-AlvaroNeural")  # otras: es-MX-JorgeNeural, es-AR-TomasNeural
+_edge = {"skew": 0.0, "down_until": 0.0}
+
+
+def _gec():
+    ticks = int(time.time() + _edge["skew"]) + 11644473600
+    ticks -= ticks % 300
+    import hashlib
+    return hashlib.sha256(f"{int(ticks * 1e7)}{EDGE_TOKEN}".encode("ascii")).hexdigest().upper()
+
+
+async def _edge_mp3(text, voice):
+    """Pide el audio MP3 al servicio de voz de Microsoft por WebSocket."""
+    import uuid
+    from email.utils import parsedate_to_datetime
+    from xml.sax.saxutils import escape
+    import websockets
+    clean = "".join(ch for ch in text if ch >= " " or ch in "\n\t")
+    url = ("wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1"
+           f"?TrustedClientToken={EDGE_TOKEN}&Sec-MS-GEC={_gec()}&Sec-MS-GEC-Version=1-{EDGE_VERSION}"
+           f"&ConnectionId={uuid.uuid4().hex}")
+    headers = {"Pragma": "no-cache", "Cache-Control": "no-cache", "Accept-Language": "es-ES,es;q=0.9",
+               "Cookie": f"muid={uuid.uuid4().hex.upper()};"}
+    stamp = time.strftime("%a %b %d %Y %H:%M:%S GMT+0000 (Coordinated Universal Time)", time.gmtime())
+    ssml = (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='es-ES'>"
+            f"<voice name='{voice}'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>{escape(clean)}</prosody></voice></speak>")
     try:
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                       env={**os.environ, "JARVIS_SAY": text[:600]}, creationflags=0x08000000, timeout=90)
+        ws_cm = websockets.connect(url, additional_headers=headers, origin=EDGE_ORIGIN, user_agent_header=EDGE_UA,
+                                   max_size=None, open_timeout=10)
+        async with ws_cm as ws:
+            await ws.send(f"X-Timestamp:{stamp}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n"
+                          '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false",'
+                          '"wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n')
+            await ws.send(f"X-RequestId:{uuid.uuid4().hex}\r\nContent-Type:application/ssml+xml\r\n"
+                          f"X-Timestamp:{stamp}Z\r\nPath:ssml\r\n\r\n{ssml}")
+            audio = bytearray()
+            while True:
+                m = await asyncio.wait_for(ws.recv(), timeout=15)
+                if isinstance(m, str):
+                    if "Path:turn.end" in m:
+                        break
+                else:
+                    hlen = int.from_bytes(m[:2], "big")
+                    if b"Path:audio" in m[2:2 + hlen]:
+                        audio += m[2 + hlen:]
+            return bytes(audio)
+    except Exception as e:
+        resp = getattr(e, "response", None)  # 403: el reloj del PC va desfasado; corregirlo con la fecha del servidor
+        date = resp.headers.get("Date") if resp is not None else None
+        if date:
+            try:
+                _edge["skew"] = parsedate_to_datetime(date).timestamp() - time.time()
+            except Exception:
+                pass
+        raise
+
+
+def _play_mp3(data):
+    """Reproduce MP3 con el reproductor de Windows (MCI), sin instalar nada."""
+    import tempfile
+    fd, path = tempfile.mkstemp(suffix=".mp3")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        mci = ctypes.windll.winmm.mciSendStringW
+        if mci(f'open "{path}" type mpegvideo alias jarvis_tts', None, 0, 0):
+            raise RuntimeError("Windows no pudo abrir el audio")
+        try:
+            mci("play jarvis_tts wait", None, 0, 0)
+        finally:
+            mci("close jarvis_tts", None, 0, 0)
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _speak_windows(text):
+    """Voz masculina de Windows (offline). Si no hay voz masculina en espanol, usa la que haya."""
+    ps = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+          "$s.Rate = 0; "
+          "try { $s.SelectVoiceByHints([System.Speech.Synthesis.VoiceGender]::Male, [System.Speech.Synthesis.VoiceAge]::NotSet, 0, [System.Globalization.CultureInfo]'es-ES') } "
+          "catch { try { $s.SelectVoiceByHints([System.Speech.Synthesis.VoiceGender]::Male) } catch {} }; "
+          "$s.Speak($env:JARVIS_SAY)")
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                   env={**os.environ, "JARVIS_SAY": text[:600]}, creationflags=0x08000000, timeout=90)
+
+
+def speak(text):
+    """Habla con voz masculina neuronal; si no hay internet, con la voz de Windows."""
+    text = text[:600]
+    if time.time() > _edge["down_until"]:
+        try:
+            audio = asyncio.run(_edge_mp3(text, VOICE))
+            if len(audio) > 1000:
+                _play_mp3(audio)
+                return
+            raise RuntimeError("audio vacio")
+        except Exception as e:
+            _edge["down_until"] = time.time() + 300  # no reintentar durante 5 min: evita esperas en cada respuesta
+            log(f"Voz neuronal no disponible ({type(e).__name__}); uso la voz de Windows.", kind="err")
+    try:
+        _speak_windows(text)
     except Exception as e:
         log("No pude hablar:", e, kind="err")
 
@@ -1239,7 +1343,20 @@ def selftest():
             assert not f.exists(), "no se envió a la Papelera"
         return "Papelera funciona"
 
+    def tts_check():
+        audio = asyncio.run(_edge_mp3("Hola, soy Jarvis.", VOICE))
+        assert len(audio) > 1000, f"audio demasiado corto ({len(audio)} bytes)"
+        return f"{VOICE}: {len(audio)} bytes de MP3"
+
+    def tts_info():  # informativo: depende de internet y de un servicio de terceros
+        try:
+            lines.append("OK     voz neuronal: " + tts_check())
+        except BaseException as e:  # noqa: BLE001
+            lines.append(f"AVISO  voz neuronal no disponible ({type(e).__name__}: {e}); se usaria la voz de Windows")
+        return "comprobada"
+
     step("voz (hey Jarvis)", voice_check)
+    tts_info()
     step("atajos", hotkey_check)
     step("ventanas y apps", windows_check)
     step("papelera", recycle_check)
