@@ -23,6 +23,12 @@ Jarvis tiene que estar **corriendo** para oírte (un programa cerrado no puede e
 - Activa **ARRANQUE: ON** y Jarvis se abre solo, minimizado, al encender Windows.
 - Si lo cerraste: **Ctrl+Alt+Shift+J** (atajo del menú Inicio, se crea al abrir Jarvis una vez) lo abre y se pone a escuchar. También sirve `Jarvis.exe --listen`.
 
+## Versión en Rust (ligera)
+Hay un segundo programa equivalente escrito en Rust (carpeta `rust/`): un solo `Jarvis.exe` de unos 27 MB, sin carpeta de librerías y con mucha menos memoria que la versión de Python. Misma voz, mismos atajos, mismas herramientas y mismos ajustes (comparte `%APPDATA%\Jarvis\config.json`).
+- Descárgalo en **Actions → "Compilar Jarvis Rust (.exe)" → Artifacts → `Jarvis-rust-windows`**.
+- No abras a la vez la versión de Python y la de Rust: usan el mismo puerto y la segunda avisa a la primera y se cierra.
+- Su interfaz usa OpenGL; si tu tarjeta gráfica es muy antigua y la ventana no abre, usa la versión de Python.
+
 ## Instalación
 1. En el repo: pestaña **Actions** → "Compilar Jarvis (.exe)" → última ejecución verde → **Artifacts** → descarga `Jarvis-windows` y descomprímelo en una carpeta fija (por ejemplo `C:\Jarvis`).
 2. Abre `Jarvis.exe`. La primera vez te pide la dirección del servidor (`jarvis.saturasecas.workers.dev`) y la contraseña; se guardan en tu PC.
