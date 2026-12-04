@@ -1,0 +1,56 @@
+name: Compilar Jarvis Rust (.exe)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rust/**"
+      - .github/workflows/build-rust.yml
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Descargar modelos de "hey Jarvis" (openWakeWord)
+        shell: pwsh
+        run: |
+          pip install openwakeword==0.6.0 --no-deps
+          python -c "import openwakeword; openwakeword.utils.download_models()"
+          $d = python -c "import openwakeword,os; print(os.path.join(os.path.dirname(openwakeword.__file__),'resources','models'))"
+          Get-ChildItem $d
+          foreach ($m in "melspectrogram.onnx","embedding_model.onnx","hey_jarvis_v0.1.onnx") {
+            Copy-Item (Join-Path $d $m) "rust/models/$m"
+          }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Compilar
+        working-directory: rust
+        run: cargo build --release
+      - name: Voz de prueba (Windows dice "hey Jarvis")
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$PWD\hey.wav")
+          $s.Speak("Hey Jarvis")
+          $s.Dispose()
+      - name: Autotest dentro del .exe
+        shell: pwsh
+        run: |
+          $exe = ".\rust\target\release\Jarvis.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--selftest","--wav","$PWD\hey.wav" -Wait -PassThru
+          $t = ".\rust\target\release\selftest.txt"
+          if (Test-Path $t) { Get-Content $t } else { Write-Host "No se genero selftest.txt" }
+          Remove-Item $t -ErrorAction SilentlyContinue
+          Get-Item $exe | Select-Object Name, Length
+          if ($p.ExitCode -ne 0) { Write-Host "Autotest fallido (codigo $($p.ExitCode))"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-rust-windows
+          path: rust/target/release/Jarvis.exe
