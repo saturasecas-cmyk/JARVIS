@@ -13,7 +13,10 @@ const SYSTEM =
   "Eres Jarvis, el asistente personal del usuario, al estilo de Iron Man. " +
   "Respondes siempre en español, de forma breve y directa (máximo 2 o 3 frases), " +
   "porque tus respuestas se dicen en voz alta. " +
-  "Usa las herramientas cuando el usuario pida algo sobre su ordenador. " +
+  "Usa las herramientas cuando el usuario pida algo sobre su ordenador: abrir apps, archivos, carpetas o webs, " +
+  "mover, copiar, renombrar o borrar archivos, controlar el volumen y cerrar ventanas. " +
+  "Borrar envía a la Papelera y mover o cerrar piden confirmación en pantalla: nunca borres, muevas ni cierres nada si el usuario no lo ha pedido claramente. " +
+  "Si piden algo que no puedes hacer con tus herramientas, dilo sin inventar. " +
   "Para escribir en un documento que el usuario tiene abierto usa type_text; " +
   "para crear o ampliar un archivo de texto usa write_file. " +
   "Si una herramienta devuelve un error, dilo con claridad. " +
@@ -25,10 +28,13 @@ const SYSTEM =
 const TOOLS = [
   {
     name: "search_files",
-    description: "Busca archivos por nombre en Escritorio, Documentos y Descargas del PC.",
+    description: "Busca archivos y carpetas por nombre. Por defecto en Escritorio, Documentos y Descargas; con where=all en todo el usuario.",
     parameters: {
       type: "object",
-      properties: { query: { type: "string", description: "Parte del nombre del archivo" } },
+      properties: {
+        query: { type: "string", description: "Parte del nombre" },
+        where: { type: "string", enum: ["main", "all"] },
+      },
       required: ["query"],
     },
   },
@@ -85,10 +91,85 @@ const TOOLS = [
   },
   {
     name: "open_app",
-    description: "Abre una aplicación del PC (bloc de notas, calculadora, chrome, explorador...).",
+    description: "Abre cualquier aplicación instalada del PC por su nombre (bloc de notas, calculadora, chrome, spotify, steam, word...).",
     parameters: {
       type: "object",
       properties: { name: { type: "string", description: "Nombre de la aplicación" } },
+      required: ["name"],
+    },
+  },
+  {
+    name: "open_path",
+    description: "Abre un archivo o carpeta con su programa por defecto (PDF, imagen, vídeo, carpeta en el explorador...). No abre programas.",
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "open_url",
+    description: "Abre una página web en el navegador.",
+    parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+  },
+  {
+    name: "make_folder",
+    description: "Crea una carpeta nueva en Escritorio, Documentos o Descargas.",
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "move_file",
+    description: "Mueve un archivo o carpeta a otra carpeta (pide confirmación al usuario). No sobrescribe.",
+    parameters: {
+      type: "object",
+      properties: { source: { type: "string" }, dest_folder: { type: "string", description: "Carpeta destino, ej. Documentos/Facturas" } },
+      required: ["source", "dest_folder"],
+    },
+  },
+  {
+    name: "copy_file",
+    description: "Copia un archivo o carpeta a otra carpeta. No sobrescribe.",
+    parameters: {
+      type: "object",
+      properties: { source: { type: "string" }, dest_folder: { type: "string" } },
+      required: ["source", "dest_folder"],
+    },
+  },
+  {
+    name: "rename_file",
+    description: "Cambia el nombre de un archivo o carpeta (pide confirmación).",
+    parameters: {
+      type: "object",
+      properties: { path: { type: "string" }, new_name: { type: "string" } },
+      required: ["path", "new_name"],
+    },
+  },
+  {
+    name: "delete_file",
+    description: "Envía un archivo o carpeta a la Papelera de reciclaje (recuperable; pide confirmación). Solo si el usuario lo pide expresamente.",
+    parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "list_windows",
+    description: "Lista las ventanas abiertas en el PC.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "close_window",
+    description: "Cierra una ventana abierta, buscándola por parte de su título (pide confirmación).",
+    parameters: { type: "object", properties: { title: { type: "string" } }, required: ["title"] },
+  },
+  {
+    name: "system_control",
+    description: "Controla el PC: volume_up, volume_down, mute, play_pause, next_track, prev_track, lock (bloquear), show_desktop.",
+    parameters: {
+      type: "object",
+      properties: { action: { type: "string", enum: ["volume_up", "volume_down", "mute", "play_pause", "next_track", "prev_track", "lock", "show_desktop"] } },
+      required: ["action"],
+    },
+  },
+  {
+    name: "press_shortcut",
+    description: "Pulsa un atajo en el editor abierto (copy, paste, cut, save, undo, redo, select_all, enter, escape) o alt_tab para cambiar de ventana.",
+    parameters: {
+      type: "object",
+      properties: { name: { type: "string", enum: ["copy", "paste", "cut", "save", "undo", "redo", "select_all", "enter", "escape", "alt_tab"] } },
       required: ["name"],
     },
   },

@@ -201,9 +201,10 @@ class JarvisApp:
         self.btn_mic = self._button(btns, "", self._toggle_mic)
         self.btn_auto = self._button(btns, "", self._toggle_auto)
         self._button(btns, "AJUSTES", lambda: self.on_settings(self))
+        self._button(btns, "SALIR", self.close)
         self._refresh_buttons()
 
-        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.protocol("WM_DELETE_WINDOW", self.minimize)  # la X no cierra: Jarvis sigue escuchando
         self.entry.focus_set()
         if minimized:
             root.iconify()
@@ -284,6 +285,10 @@ class JarvisApp:
                 elif ev[0] == "mic_unavailable":
                     self.mic_ok = self.mic_on = False
                     self._refresh_buttons()
+                elif ev[0] == "show":
+                    self.show()
+                elif ev[0] == "toggle":
+                    self.toggle()
                 elif ev[0] == "quit":
                     return self.close()
         except queue.Empty:
@@ -297,7 +302,7 @@ class JarvisApp:
         now = time.time()
         dt = min(0.2, now - self.last)
         self.last = now
-        if self.root.state() == "iconic":  # minimizada: no gastar CPU
+        if self.root.state() in ("iconic", "withdrawn"):  # minimizada u oculta: no gastar CPU
             self.root.after(500, self._tick)
             return
         self.clock.configure(text=time.strftime("%d/%m/%Y   %H:%M:%S"))
@@ -315,6 +320,22 @@ class JarvisApp:
         w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
         if w > 50 and h > 50:
             draw_hud(self.canvas, w, h, {"color": self.color, "label": cfg["label"], "rot": self.rot, "amp": self.amp, "t": now})
+
+    def minimize(self):
+        self.root.iconify()
+
+    def show(self):
+        self.root.deiconify()
+        self.root.lift()
+        self.root.attributes("-topmost", True)
+        self.root.after(200, lambda: self.root.attributes("-topmost", False))
+        self.entry.focus_set()
+
+    def toggle(self):
+        if self.root.state() in ("iconic", "withdrawn"):
+            self.show()
+        else:
+            self.root.withdraw()  # oculta del todo; Jarvis sigue escuchando
 
     def close(self):
         self.closing = True

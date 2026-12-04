@@ -9,8 +9,19 @@ Cerebro y reconocimiento de voz en Cloudflare (gratis) + agente ligero en tu PC 
 - **Lee** archivos de texto, código y Word (`.docx`) de tu carpeta de usuario.
 - **Escribe en el documento que tengas abierto** (Bloc de notas, Word, WordPad, VS Code...) donde esté el cursor.
 - **Crea o amplía** archivos de texto en Escritorio, Documentos y Descargas (te pide permiso con una ventana).
-- Busca archivos, lista carpetas, abre apps, ordena el escritorio (con permiso) y da info del PC.
+- **Abre cualquier app instalada** (por nombre, desde el menú Inicio), archivos, carpetas y páginas web.
+- **Toca archivos**: crea carpetas, mueve, copia, renombra y borra (a la Papelera, recuperable) en Escritorio, Documentos y Descargas; mover, renombrar, borrar y cerrar ventanas piden tu permiso con una ventana.
+- Lista y cierra ventanas, sube/baja el volumen, pausa música, bloquea el PC, copia/pega/guarda en tu editor.
+- Busca archivos (también por todo tu usuario), ordena el escritorio (con permiso) y da info del PC.
 - **Habla** con la voz de Windows.
+
+## Modo segundo plano y atajos
+Jarvis tiene que estar **corriendo** para oírte (un programa cerrado no puede escuchar el micrófono), pero no hace falta tenerlo a la vista:
+- **X** de la ventana = minimizar; Jarvis sigue escuchando. **SALIR** lo cierra de verdad.
+- **Ctrl+Alt+J**: escuchar ahora, sin decir "hey Jarvis" (pitido y habla).
+- **Ctrl+Alt+H**: mostrar u ocultar la ventana del todo.
+- Activa **ARRANQUE: ON** y Jarvis se abre solo, minimizado, al encender Windows.
+- Si lo cerraste: **Ctrl+Alt+Shift+J** (atajo del menú Inicio, se crea al abrir Jarvis una vez) lo abre y se pone a escuchar. También sirve `Jarvis.exe --listen`.
 
 ## Instalación
 1. En el repo: pestaña **Actions** → "Compilar Jarvis (.exe)" → última ejecución verde → **Artifacts** → descarga `Jarvis-windows` y descomprímelo en una carpeta fija (por ejemplo `C:\Jarvis`).
@@ -33,7 +44,9 @@ Reactor central que cambia según lo que hace: azul en espera, verde escuchando,
 - Solo lee dentro de tu carpeta de usuario y nunca `.ssh`, `AppData`, ni archivos con nombres como *password*, *token* o *secret*.
 - Solo escribe en Escritorio, Documentos y Descargas, nunca sobrescribe, y siempre pide confirmación.
 - Solo teclea en apps de la lista `TYPE_ALLOWED` (nunca en terminales ni navegadores) y se detiene si cambias de ventana.
-- Solo abre las apps de la lista `APPS`.
+- Abre apps instaladas (accesos del menú Inicio) y archivos normales; nunca ejecuta `.exe`, `.bat`, `.ps1` y similares, ni órdenes arbitrarias de terminal.
+- Mover, renombrar, borrar y cerrar ventanas piden confirmación. Borrar va a la Papelera y no toca las carpetas principales ni nada fuera de Escritorio, Documentos y Descargas.
+- Los atajos de teclado (copiar, pegar, guardar...) solo se pulsan si el editor activo está en `TYPE_ALLOWED`.
 - El texto de los archivos que lee se trata como datos, pero un modelo pequeño puede equivocarse: no le pidas que lea archivos de origen dudoso.
 - El audio se envía a tu Worker de Cloudflare solo después de oír "hey Jarvis".
 - Nunca subas la contraseña al código.
@@ -57,4 +70,4 @@ Si Gemini falla (clave mala, cupo agotado), Jarvis avisa y sigue con Workers AI.
 ## Desarrollo
 - Programa: `jarvis_agent.py` (núcleo) y `jarvis_ui.py` (interfaz, solo tkinter). Para probar sin compilar: `python jarvis_agent.py --console`.
 - Servidor: `worker.js` + `wrangler.toml`. La acción "Desplegar Worker" es opcional y solo actúa si creas los secretos `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y `JARVIS_TOKEN`.
-- Agente: `jarvis_agent.py`. Cada herramienta nueva es una función más en `TOOLS` y su descripción en `worker.js`.
+- Agente: `jarvis_agent.py`. Cada herramienta nueva es una función más en `TOOLS` y su descripción en `worker.js`. Atajos: clase `Hotkeys` y `gui_main`.
