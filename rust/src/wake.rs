@@ -51,6 +51,7 @@ impl WakeWord {
             mute: 0,
         };
         w.reset();
+        w.mute = 0; // el silencio tras reset() solo se aplica despues de una deteccion
         Ok(w)
     }
 

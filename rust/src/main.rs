@@ -169,7 +169,8 @@ fn selftest(extra_wav: Option<&str>) -> i32 {
             let samples = wake::read_wav_16k(path)?;
             let mut w = wake::WakeWord::new()?;
             let mut max = 0.0f32;
-            let mut padded = samples.clone();
+            let mut padded: Vec<f32> = vec![0.0; wake::FRAME * 8];
+            padded.extend_from_slice(&samples);
             padded.extend(std::iter::repeat(0.0).take(wake::FRAME * 12));
             for ch in padded.chunks_exact(wake::FRAME) {
                 max = max.max(w.feed(ch)?);
