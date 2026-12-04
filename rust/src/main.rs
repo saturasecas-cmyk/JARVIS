@@ -124,11 +124,15 @@ fn gui_main(args: &[String]) {
     let viewport = eframe::egui::ViewportBuilder::default()
         .with_title("J.A.R.V.I.S")
         .with_inner_size([1020.0, 640.0])
-        .with_min_inner_size([840.0, 520.0])
-        .with_minimized(minimized);
+        .with_min_inner_size([840.0, 520.0]);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let sh2 = sh.clone();
-    if let Err(e) = eframe::run_native("J.A.R.V.I.S", options, Box::new(move |cc| Ok(Box::new(ui::JarvisApp::new(cc, sh2))))) {
+    if let Err(e) = eframe::run_native("J.A.R.V.I.S", options, Box::new(move |cc| {
+        if minimized {
+            cc.egui_ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(true));
+        }
+        Ok(Box::new(ui::JarvisApp::new(cc, sh2)))
+    })) {
         crash_log(&format!("No pude abrir la ventana: {}", e));
     }
 }
