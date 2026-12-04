@@ -23,6 +23,7 @@ jobs:
           python -c "import openwakeword; openwakeword.utils.download_models()"
           $d = python -c "import openwakeword,os; print(os.path.join(os.path.dirname(openwakeword.__file__),'resources','models'))"
           Get-ChildItem $d
+          New-Item -ItemType Directory -Force rust/models | Out-Null
           foreach ($m in "melspectrogram.onnx","embedding_model.onnx","hey_jarvis_v0.1.onnx") {
             Copy-Item (Join-Path $d $m) "rust/models/$m"
           }
