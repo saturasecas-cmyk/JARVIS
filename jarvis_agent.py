@@ -1,15 +1,14 @@
-"""Agente de Jarvis para Windows (fase 2: voz, lectura y escritura).
+"""Jarvis para Windows: programa con interfaz futurista, voz, lectura y escritura.
 
 Se conecta al Worker de Cloudflare, escucha "hey Jarvis" y ejecuta las
 herramientas que pida el cerebro. Pensado para un PC flojo: el reconocimiento
 de voz y la IA están en la nube, aquí solo corre el detector de "hey Jarvis".
 
 Uso:
-    jarvis_agent.exe --setup            guardar URL y contraseña (una vez)
-    jarvis_agent.exe                    arrancar (voz + texto)
-    jarvis_agent.exe --autostart on     arrancar con Windows, sin ventana
-    jarvis_agent.exe --autostart off
-    jarvis_agent.exe --novoice          solo texto
+    Jarvis.exe                 abrir con interfaz (la primera vez pide la dirección y la contraseña)
+    Jarvis.exe --minimized     abrir minimizado (es lo que usa el arranque con Windows)
+    Jarvis.exe --novoice       sin micrófono, solo texto
+    python jarvis_agent.py --console    modo consola, para desarrollo
 """
 import asyncio
 import base64
@@ -19,6 +18,7 @@ import io
 import json
 import os
 import platform
+import queue
 import re
 import shutil
 import sys
@@ -88,12 +88,32 @@ CATEGORIES = {
     "Vídeo y audio": {".mp4", ".mkv", ".mp3", ".wav"},
 }
 
-HIDDEN = False
+EVENTS = None  # cola de eventos hacia la interfaz (None = modo consola)
 
 
-def log(*a):
-    if not HIDDEN:
-        print(*a, flush=True)
+def emit(kind, *args):
+    if EVENTS is not None:
+        EVENTS.put((kind, *args))
+
+
+def _print(text):
+    if sys.stdout:  # el .exe sin consola no tiene stdout
+        try:
+            print(text, flush=True)
+        except Exception:
+            pass
+
+
+def log(*a, kind="sys"):
+    text = " ".join(str(x) for x in a)
+    _print(text)
+    emit("log", kind, text)
+
+
+def chat(kind, text):
+    """Línea de conversación: kind = 'user' (lo que dijiste) o 'jarvis'."""
+    _print(("Tú (voz): " if kind == "user" else "Jarvis: ") + text)
+    emit("log", kind, text)
 
 
 def resolve(path, writing=False):
@@ -410,7 +430,7 @@ def speak(text):
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
                        env={**os.environ, "JARVIS_SAY": text[:600]}, creationflags=0x08000000, timeout=90)
     except Exception as e:
-        log("No pude hablar:", e)
+        log("No pude hablar:", e, kind="err")
 
 
 def _beep(freq):
@@ -426,9 +446,9 @@ class Voice(threading.Thread):
 
     RATE, FRAME = 16000, 1280  # 80 ms
 
-    def __init__(self, submit, busy):
+    def __init__(self, submit, busy, mic_on):
         super().__init__(daemon=True)
-        self.submit, self.busy = submit, busy
+        self.submit, self.busy, self.mic_on = submit, busy, mic_on
 
     def run(self):
         try:
@@ -437,7 +457,8 @@ class Voice(threading.Thread):
             from openwakeword.model import Model
             model = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
         except Exception as e:
-            log(f"Voz desactivada (falta algo): {e}")
+            log(f"Voz desactivada (falta algo): {e}", kind="err")
+            emit("mic_unavailable")
             return
         log('Escuchando. Di "hey Jarvis" y espera el pitido.')
         was_busy = False
@@ -454,21 +475,27 @@ class Voice(threading.Thread):
                             model.reset()
                             was_busy = False
                             continue
+                        if not self.mic_on.is_set():
+                            continue
                         scores = model.predict(frame)
                         if max((v for k, v in scores.items() if "jarvis" in k), default=0.0) < 0.5:
                             continue
                         model.reset()
                         self.busy.set()
+                        emit("status", "listening")
                         _beep(880)
                         audio = self._record(stream, np)
                         if audio is None:
                             _beep(440)
                             self.busy.clear()
+                            emit("status", "idle")
                             continue
+                        emit("status", "thinking")
                         self.submit({"type": "audio", "data": audio})
             except Exception as e:
-                log(f"Error de micrófono: {e}. Reintento en 5 s.")
+                log(f"Error de micrófono: {e}. Reintento en 5 s.", kind="err")
                 self.busy.clear()
+                emit("status", "idle")
                 time.sleep(5)
 
     def _record(self, stream, np):
@@ -504,8 +531,11 @@ class Voice(threading.Thread):
 
 
 # --------------------------------------------------------------------------
-# Conexión
+# Configuración y arranque automático
 # --------------------------------------------------------------------------
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
 def normalize_url(u):
     u = u.strip().rstrip("/")
     if u.startswith("https://"):
@@ -528,52 +558,72 @@ def load_config():
     return {"url": normalize_url(url) if url else "", "token": token}
 
 
-def setup():
-    import getpass
-    print("Configuración de Jarvis (se guarda solo en este PC).")
-    url = normalize_url(input("Dirección del servidor (ej. jarvis.saturasecas.workers.dev): "))
-    token = getpass.getpass("Contraseña (no se ve al escribir): ").strip()
+def save_config(url, token):
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps({"url": url, "token": token}), encoding="utf-8")
-    print("Guardado en", CONFIG_FILE)
-    return {"url": url, "token": token}
+    CONFIG_FILE.write_text(json.dumps({"url": normalize_url(url), "token": token.strip()}), encoding="utf-8")
 
 
-def autostart(on):
+def set_autostart(on):
+    """Activa o quita el arranque con Windows (arranca minimizado). Devuelve el estado final."""
     import winreg
     if not getattr(sys, "frozen", False):
-        print("El arranque automático solo funciona con el .exe.")
-        return
-    key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
+        raise RuntimeError("solo funciona con el programa compilado (.exe)")
+    key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE)
     if on:
-        winreg.SetValueEx(key, "Jarvis", 0, winreg.REG_SZ, f'"{sys.executable}" --hidden')
-        print("Jarvis arrancará con Windows, sin ventana.")
+        winreg.SetValueEx(key, "Jarvis", 0, winreg.REG_SZ, f'"{sys.executable}" --minimized')
     else:
         try:
             winreg.DeleteValue(key, "Jarvis")
         except FileNotFoundError:
             pass
-        print("Arranque automático desactivado.")
+    return on
 
 
-def hide_console():
+def autostart_enabled():
     try:
-        hwnd = ctypes.windll.kernel32.GetConsoleWindow()
-        if hwnd:
-            ctypes.windll.user32.ShowWindow(hwnd, 0)
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ)
+        winreg.QueryValueEx(key, "Jarvis")
+        return True
     except Exception:
-        pass
+        return False
 
 
-async def session(cfg, inbox, busy, stash, voice):
+# --------------------------------------------------------------------------
+# Conexión con el servidor
+# --------------------------------------------------------------------------
+def _short_args(args):
+    if not args:
+        return ""
+    v = str(next(iter(args.values())))
+    return v if len(v) <= 48 else v[:45] + "..."
+
+
+async def session(cfg, inbox, busy, stash, voice, holder):
     import websockets
     loop = asyncio.get_running_loop()
     headers = {"Authorization": f"Bearer {cfg['token']}"}
     async with websockets.connect(cfg["url"], additional_headers=headers, ping_interval=30, max_size=2**20) as ws:
+        holder["ws"] = ws
         log("Conectado a Jarvis.")
+        emit("status", "idle")
         while True:
-            item = stash.pop() if stash else await inbox.get()
+            if stash:
+                item = stash.pop()
+            else:
+                getter = asyncio.ensure_future(inbox.get())
+                closer = asyncio.ensure_future(ws.wait_closed())
+                done, _ = await asyncio.wait({getter, closer}, return_when=asyncio.FIRST_COMPLETED)
+                if closer in done:  # se cayó la conexión mientras esperaba
+                    if getter.done() and not getter.cancelled():
+                        stash.append(getter.result())
+                    else:
+                        getter.cancel()
+                    raise ConnectionError("conexión cerrada")
+                closer.cancel()
+                item = getter.result()
             busy.set()
+            emit("status", "thinking")
             started = False
             try:
                 await ws.send(json.dumps(item))
@@ -582,15 +632,17 @@ async def session(cfg, inbox, busy, stash, voice):
                     started = True
                     kind = msg.get("type")
                     if kind == "tool_call":
+                        emit("log", "tool", f"{msg['name']} {_short_args(msg.get('args'))}".strip())
                         result = await loop.run_in_executor(None, run_tool, msg["name"], msg.get("args", {}))
                         await ws.send(json.dumps({"type": "tool_result", "id": msg["id"], "result": result}))
                     elif kind == "note":
-                        log("Aviso:", msg["text"])
+                        log("Aviso:", msg["text"], kind="err")
                     elif kind == "heard":
-                        log("Tú (voz):", msg["text"])
+                        chat("user", msg["text"])
                     elif kind == "say":
-                        log("Jarvis:", msg["text"])
+                        chat("jarvis", msg["text"])
                         if voice:
+                            emit("status", "speaking")
                             await loop.run_in_executor(None, speak, msg["text"])
                         break
             except Exception:
@@ -599,16 +651,22 @@ async def session(cfg, inbox, busy, stash, voice):
                 raise
             finally:
                 busy.clear()
+                emit("status", "idle")
 
 
-async def run(cfg, hidden, voice):
+async def run(cfg, console, voice, mic_on, ready=None):
     loop = asyncio.get_running_loop()
-    inbox, busy, stash = asyncio.Queue(), threading.Event(), []
+    inbox, busy, stash, holder = asyncio.Queue(), threading.Event(), [], {}
 
     def submit(item):
         loop.call_soon_threadsafe(inbox.put_nowait, item)
 
-    if not hidden and sys.stdin and sys.stdin.isatty():
+    def reconnect():
+        ws = holder.get("ws")
+        if ws is not None:
+            asyncio.run_coroutine_threadsafe(ws.close(), loop)
+
+    if console and sys.stdin and sys.stdin.isatty():
         def stdin_loop():
             while True:
                 try:
@@ -621,51 +679,169 @@ async def run(cfg, hidden, voice):
                     submit({"type": "user", "text": text})
         threading.Thread(target=stdin_loop, daemon=True).start()
     if voice:
-        Voice(submit, busy).start()
+        Voice(submit, busy, mic_on).start()
+    if ready:
+        ready({"submit": submit, "reconnect": reconnect})
 
     while True:
         try:
-            await session(cfg, inbox, busy, stash, voice)
+            await session(cfg, inbox, busy, stash, voice, holder)
         except Exception as e:
             msg = str(e)
             if "401" in msg:
-                msg = "contraseña incorrecta (ejecuta --setup otra vez)"
-            log(f"Conexión perdida ({msg}). Reintentando en 5 s...")
+                msg = "contraseña incorrecta: revísala en AJUSTES"
+            emit("status", "offline")
+            log(f"Conexión perdida ({msg}). Reintentando en 5 s...", kind="err")
             await asyncio.sleep(5)
 
 
+# --------------------------------------------------------------------------
+# Arranque
+# --------------------------------------------------------------------------
+def gui_main(args):
+    """Programa con interfaz futurista (lo normal al abrir el .exe)."""
+    global EVENTS
+    import jarvis_ui
+
+    EVENTS = queue.Queue()
+    cfg = load_config()
+    voice = "--novoice" not in args
+    mic_on = threading.Event()
+    if voice:
+        mic_on.set()
+    ctl, started = {}, {"v": False}
+
+    def start_core():
+        if started["v"]:
+            return
+        started["v"] = True
+
+        def runner():
+            try:
+                asyncio.run(run(cfg, False, voice, mic_on, ready=ctl.update))
+            except Exception as e:
+                emit("log", "err", f"El núcleo se detuvo: {e}")
+
+        threading.Thread(target=runner, daemon=True).start()
+
+    def on_submit(item):
+        if "submit" in ctl:
+            ctl["submit"](item)
+        else:
+            emit("log", "err", "Todavía no estoy conectado.")
+
+    def on_mic(on):
+        mic_on.set() if on else mic_on.clear()
+
+    def on_settings(app, first=False):
+        r = jarvis_ui.ask_settings(app.root, cfg["url"], cfg["token"], first_run=first)
+        if not r:
+            return False
+        try:
+            save_config(*r)
+        except OSError as e:
+            app.add_log("err", f"No pude guardar los ajustes: {e}")
+            return False
+        cfg.update(load_config())
+        app.add_log("sys", "Ajustes guardados.")
+        if "reconnect" in ctl:
+            ctl["reconnect"]()
+        return True
+
+    app = jarvis_ui.JarvisApp(EVENTS, on_submit, on_mic, set_autostart, on_settings, mic_ok=voice,
+                              autostart_on=autostart_enabled(), minimized="--minimized" in args)
+    app.add_log("sys", "Sistemas iniciando...")
+    if cfg["url"] and cfg["token"]:
+        start_core()
+    else:
+        def first_run():
+            if on_settings(app, True) and cfg["url"] and cfg["token"]:
+                start_core()
+            else:
+                app.close()
+        app.root.after(250, first_run)
+    app.run()
+
+
+def console_main(args):
+    """Modo texto en consola (para desarrollo: python jarvis_agent.py --console)."""
+    cfg = load_config()
+    if not cfg["url"] or not cfg["token"]:
+        import getpass
+        url = input("Dirección del servidor (ej. jarvis.saturasecas.workers.dev): ")
+        token = getpass.getpass("Contraseña: ")
+        save_config(url, token)
+        cfg = load_config()
+    mic_on = threading.Event()
+    mic_on.set()
+    try:
+        asyncio.run(run(cfg, True, "--novoice" not in args, mic_on))
+    except KeyboardInterrupt:
+        pass
+
+
 def selftest():
-    """Comprueba que el empaquetado tiene todo lo necesario para la voz."""
-    import numpy as np
-    import sounddevice  # noqa: F401
-    from openwakeword.model import Model
-    scores = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx").predict(np.zeros(1280, dtype=np.int16))
-    assert any("jarvis" in k for k in scores), scores
-    print("SELFTEST OK", list(scores))
+    """Comprueba el empaquetado: voz, interfaz y herramientas. Escribe selftest.txt junto al programa."""
+    lines, ok = [], True
+
+    def step(name, fn):
+        nonlocal ok
+        try:
+            lines.append(f"OK     {name}: {fn()}")
+        except BaseException as e:  # noqa: BLE001
+            ok = False
+            lines.append(f"FALLO  {name}: {type(e).__name__}: {e}")
+
+    def voice_check():
+        import numpy as np
+        import sounddevice  # noqa: F401
+        from openwakeword.model import Model
+        scores = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx").predict(np.zeros(1280, dtype=np.int16))
+        assert any("jarvis" in k for k in scores), scores
+        return list(scores)
+
+    def ui_check():
+        import jarvis_ui
+        app = jarvis_ui.JarvisApp(queue.Queue(), lambda i: None, lambda o: None, lambda o: o, lambda a: None, mic_ok=True)
+        app.root.update()
+        for st, cfgs in jarvis_ui.STATES.items():
+            jarvis_ui.draw_hud(app.canvas, 600, 500, {"color": cfgs["color"], "label": cfgs["label"], "rot": 1.0, "amp": cfgs["amp"], "t": 1.0})
+            app.state = st
+            app.step(0.05, time.time())
+            app.root.update()
+        for kind in ("user", "jarvis", "tool", "sys", "err"):
+            app.add_log(kind, "prueba")
+        app.root.update()
+        app.closing = True
+        app.root.destroy()
+        return "ventana y reactor dibujados"
+
+    def tools_check():
+        out = run_tool("system_info", {})
+        assert "Error" not in out, out
+        return out
+
+    step("voz (hey Jarvis)", voice_check)
+    step("interfaz", ui_check)
+    step("herramientas", tools_check)
+    text = "\n".join(lines)
+    try:
+        base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path.cwd()
+        (base / "selftest.txt").write_text(text, encoding="utf-8")
+    except OSError:
+        pass
+    if sys.stdout:
+        print(text)
+    return 0 if ok else 1
 
 
 def main():
-    global HIDDEN
     args = sys.argv[1:]
     if "--selftest" in args:
-        return selftest()
-    if "--setup" in args:
-        return setup()
-    if "--autostart" in args:
-        return autostart("off" not in args)
-    HIDDEN = "--hidden" in args
-    if HIDDEN:
-        hide_console()
-    cfg = load_config()
-    if not cfg["url"] or not cfg["token"]:
-        if HIDDEN:
-            return
-        print("Primera vez: vamos a configurar Jarvis.")
-        cfg = setup()
-    try:
-        asyncio.run(run(cfg, HIDDEN, voice="--novoice" not in args))
-    except KeyboardInterrupt:
-        pass
+        sys.exit(selftest())
+    if "--console" in args:
+        return console_main(args)
+    gui_main(args)
 
 
 if __name__ == "__main__":

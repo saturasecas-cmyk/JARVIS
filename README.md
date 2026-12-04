@@ -13,20 +13,15 @@ Cerebro y reconocimiento de voz en Cloudflare (gratis) + agente ligero en tu PC 
 - **Habla** con la voz de Windows.
 
 ## Instalación
-1. En el repo: pestaña **Actions** → "Compilar agente de Jarvis (.exe)" → última ejecución verde → **Artifacts** → descarga `jarvis_agent-windows` y descomprímelo en una carpeta fija (por ejemplo `C:\Jarvis`).
-2. Abre PowerShell en esa carpeta (escribe `powershell` en la barra de direcciones del Explorador) y ejecuta:
-   ```
-   .\jarvis_agent.exe --setup
-   ```
-   Pide la dirección (`jarvis.saturasecas.workers.dev`) y la contraseña. Se guardan en tu PC, no hay que repetirlo.
-3. Pruébalo con ventana: `.\jarvis_agent.exe`. Di "hey Jarvis", espera el pitido y habla. También puedes escribir.
-4. Cuando te guste, que arranque solo con Windows y sin ventana:
-   ```
-   .\jarvis_agent.exe --autostart on
-   ```
-   (`--autostart off` lo quita.) No muevas la carpeta después de activarlo.
+1. En el repo: pestaña **Actions** → "Compilar Jarvis (.exe)" → última ejecución verde → **Artifacts** → descarga `Jarvis-windows` y descomprímelo en una carpeta fija (por ejemplo `C:\Jarvis`).
+2. Abre `Jarvis.exe`. La primera vez te pide la dirección del servidor (`jarvis.saturasecas.workers.dev`) y la contraseña; se guardan en tu PC.
+3. Di "hey Jarvis", espera el pitido y habla, o escribe abajo en la ventana.
+4. Botones de la ventana: **MIC** (activa o apaga la escucha), **ARRANQUE** (abre Jarvis minimizado al encender Windows) y **AJUSTES** (cambiar dirección o contraseña). No muevas la carpeta si activas el arranque.
 
 Windows pedirá permiso para el micrófono la primera vez: *Configuración → Privacidad → Micrófono → permitir apps de escritorio*. SmartScreen puede avisar de que el `.exe` no está firmado: es normal.
+
+## Interfaz
+Reactor central que cambia según lo que hace: azul en espera, verde escuchando, ámbar pensando, azul con barras al hablar y rojo sin conexión. A la derecha, el registro de lo que dices, lo que responde y las herramientas que usa. Minimizada no gasta CPU.
 
 ## Ejemplos
 - "Hey Jarvis… ¿qué hay en mi escritorio?"
@@ -60,5 +55,6 @@ Si Gemini falla (clave mala, cupo agotado), Jarvis avisa y sigue con Workers AI.
 - El modelo (`MODEL` en `worker.js`) es pequeño: a veces se equivoca eligiendo herramientas.
 
 ## Desarrollo
+- Programa: `jarvis_agent.py` (núcleo) y `jarvis_ui.py` (interfaz, solo tkinter). Para probar sin compilar: `python jarvis_agent.py --console`.
 - Servidor: `worker.js` + `wrangler.toml`. La acción "Desplegar Worker" es opcional y solo actúa si creas los secretos `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` y `JARVIS_TOKEN`.
 - Agente: `jarvis_agent.py`. Cada herramienta nueva es una función más en `TOOLS` y su descripción en `worker.js`.
