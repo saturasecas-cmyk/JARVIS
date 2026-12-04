@@ -27,7 +27,7 @@ jobs:
       - name: Compilar a .exe (ventana, sin consola)
         run: >
           pyinstaller --noconfirm --onedir --noconsole --name Jarvis
-          --collect-all openwakeword --collect-all sounddevice
+          --collect-all openwakeword --collect-all sounddevice --collect-all edge_tts --collect-all certifi
           jarvis_agent.py
       - name: Probar voz, interfaz y herramientas dentro del .exe
         shell: pwsh

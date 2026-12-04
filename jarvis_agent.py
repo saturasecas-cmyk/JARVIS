@@ -716,68 +716,25 @@ def run_tool(name, args):
 # Voz
 # --------------------------------------------------------------------------
 # --- Voz de Jarvis ---------------------------------------------------------
-# 1) Voz neuronal masculina de Microsoft (la de "leer en voz alta" de Edge): gratis, sin clave, muy natural.
+# 1) Voz neuronal masculina de Microsoft (la de "leer en voz alta" de Edge) con la libreria edge-tts: gratis, sin clave.
 # 2) Si no hay internet o falla: voz masculina de Windows (sin conexion).
-EDGE_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
-EDGE_VERSION = "143.0.3650.75"
-EDGE_ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold"
-EDGE_UA = (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-           f"Chrome/{EDGE_VERSION.split('.')[0]}.0.0.0 Safari/537.36 Edg/{EDGE_VERSION.split('.')[0]}.0.0.0")
 VOICE = os.environ.get("JARVIS_VOICE", "es-ES-AlvaroNeural")  # otras: es-MX-JorgeNeural, es-AR-TomasNeural
-_edge = {"skew": 0.0, "down_until": 0.0}
-
-
-def _gec():
-    ticks = int(time.time() + _edge["skew"]) + 11644473600
-    ticks -= ticks % 300
-    import hashlib
-    return hashlib.sha256(f"{int(ticks * 1e7)}{EDGE_TOKEN}".encode("ascii")).hexdigest().upper()
+_edge = {"down_until": 0.0}
 
 
 async def _edge_mp3(text, voice):
-    """Pide el audio MP3 al servicio de voz de Microsoft por WebSocket."""
-    import uuid
-    from email.utils import parsedate_to_datetime
-    from xml.sax.saxutils import escape
-    import websockets
+    """Pide el audio MP3 al servicio de voz de Microsoft."""
+    import edge_tts
     clean = "".join(ch for ch in text if ch >= " " or ch in "\n\t")
-    url = ("wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1"
-           f"?TrustedClientToken={EDGE_TOKEN}&Sec-MS-GEC={_gec()}&Sec-MS-GEC-Version=1-{EDGE_VERSION}"
-           f"&ConnectionId={uuid.uuid4().hex}")
-    headers = {"Pragma": "no-cache", "Cache-Control": "no-cache", "Accept-Language": "es-ES,es;q=0.9",
-               "Cookie": f"muid={uuid.uuid4().hex.upper()};"}
-    stamp = time.strftime("%a %b %d %Y %H:%M:%S GMT+0000 (Coordinated Universal Time)", time.gmtime())
-    ssml = (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='es-ES'>"
-            f"<voice name='{voice}'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>{escape(clean)}</prosody></voice></speak>")
-    try:
-        ws_cm = websockets.connect(url, additional_headers=headers, origin=EDGE_ORIGIN, user_agent_header=EDGE_UA,
-                                   max_size=None, open_timeout=10)
-        async with ws_cm as ws:
-            await ws.send(f"X-Timestamp:{stamp}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n"
-                          '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false",'
-                          '"wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n')
-            await ws.send(f"X-RequestId:{uuid.uuid4().hex}\r\nContent-Type:application/ssml+xml\r\n"
-                          f"X-Timestamp:{stamp}Z\r\nPath:ssml\r\n\r\n{ssml}")
-            audio = bytearray()
-            while True:
-                m = await asyncio.wait_for(ws.recv(), timeout=15)
-                if isinstance(m, str):
-                    if "Path:turn.end" in m:
-                        break
-                else:
-                    hlen = int.from_bytes(m[:2], "big")
-                    if b"Path:audio" in m[2:2 + hlen]:
-                        audio += m[2 + hlen:]
-            return bytes(audio)
-    except Exception as e:
-        resp = getattr(e, "response", None)  # 403: el reloj del PC va desfasado; corregirlo con la fecha del servidor
-        date = resp.headers.get("Date") if resp is not None else None
-        if date:
-            try:
-                _edge["skew"] = parsedate_to_datetime(date).timestamp() - time.time()
-            except Exception:
-                pass
-        raise
+    audio = bytearray()
+
+    async def collect():
+        async for chunk in edge_tts.Communicate(clean, voice, rate="+0%").stream():
+            if chunk["type"] == "audio":
+                audio.extend(chunk["data"])
+
+    await asyncio.wait_for(collect(), timeout=20)
+    return bytes(audio)
 
 
 def _play_mp3(data):
