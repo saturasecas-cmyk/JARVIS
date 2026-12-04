@@ -19,7 +19,7 @@ jobs:
       - name: Descargar modelos de "hey Jarvis" (openWakeWord)
         shell: pwsh
         run: |
-          pip install openwakeword==0.6.0 --no-deps
+          pip install openwakeword==0.6.0 numpy
           python -c "import openwakeword; openwakeword.utils.download_models()"
           $d = python -c "import openwakeword,os; print(os.path.join(os.path.dirname(openwakeword.__file__),'resources','models'))"
           Get-ChildItem $d
