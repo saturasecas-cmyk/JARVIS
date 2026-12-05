@@ -47,6 +47,9 @@ fn load() -> Result<OfflineTts, String> {
                 model: Some(s(model)),
                 tokens: Some(s(dir.join("tokens.txt"))),
                 data_dir: Some(s(dir.join("espeak-ng-data"))),
+                noise_scale: 0.667,
+                noise_scale_w: 0.8,
+                length_scale: 1.0,
                 ..Default::default()
             },
             num_threads: 2,
