@@ -98,6 +98,7 @@ fn gui_main(args: &[String]) {
         });
     }
     if voice_on {
+        win::handsfree_load();
         voice::spawn(sh.clone());
         std::thread::spawn(|| { let _ = voz::init(); });
     }

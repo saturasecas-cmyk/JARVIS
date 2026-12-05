@@ -528,7 +528,7 @@ export class JarvisHub extends DurableObject {
     }
     let res;
     try {
-      res = await this.env.AI.run(MODEL, { messages, tools: TOOLS, max_tokens: 800 });
+      res = await this.env.AI.run(MODEL, { messages, tools: TOOLS, max_tokens: 300 });
     } catch (e) {
       // Reserva: Llama no usa ids de herramienta ni tool_calls en el historial.
       const plain = messages.map((m) => (m.tool_calls ? { role: "assistant", content: "(usé herramientas)" } : m));

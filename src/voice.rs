@@ -95,12 +95,21 @@ pub fn wav_b64(samples: &[f32]) -> String {
     base64::engine::general_purpose::STANDARD.encode(w)
 }
 
+const WAKE_THRESHOLD: f32 = 0.3;
+
+/// Sube el volumen de microfonos flojos (hasta x10) para que el detector oiga bien.
+fn agc(f: &[f32]) -> Vec<f32> {
+    let r = rms(f);
+    let gain = if r > 15.0 && r < 1500.0 { (1500.0 / r).min(10.0) } else { 1.0 };
+    f.iter().map(|x| (x * gain).clamp(-32768.0, 32767.0)).collect()
+}
+
 fn rms(f: &[f32]) -> f32 {
     (f.iter().map(|x| x * x).sum::<f32>() / f.len().max(1) as f32).sqrt()
 }
 
 fn record(frames: &mut Frames) -> Result<Option<String>, String> {
-    for _ in 0..3 {
+    for _ in 0..2 {
         frames.next(Duration::from_secs(2))?; // descarta el pitido
     }
     let (mut all, mut calib): (Vec<f32>, Vec<f32>) = (Vec::new(), Vec::new());
@@ -120,8 +129,8 @@ fn record(frames: &mut Frames) -> Result<Option<String>, String> {
             silent = 0;
         } else if speech {
             silent += 1;
-            if silent >= 14 {
-                break; // ~1,1 s de silencio
+            if silent >= 7 {
+                break; // ~0,56 s de silencio
             }
         } else if t0.elapsed() > Duration::from_secs(6) {
             return Ok(None);
@@ -146,6 +155,8 @@ pub fn spawn(sh: Arc<Shared>) {
         };
         sh.log(Kind::Sys, "Escuchando. Di \"hey Jarvis\" y espera el pitido.");
         let mut was_busy = false;
+        let mut last_near = Instant::now() - Duration::from_secs(60);
+        let mut recent = 0u32;
         loop {
             let dead = Arc::new(AtomicBool::new(false));
             let (_stream, mut frames) = match open_mic(dead.clone()) {
@@ -175,9 +186,22 @@ pub fn spawn(sh: Arc<Shared>) {
                     if !sh.mic_on.load(Ordering::SeqCst) {
                         continue;
                     }
-                    if ww.feed(&frame)? < 0.5 {
+                    let boosted = agc(&frame);
+                    let score = ww.feed(&boosted)?;
+                    if score >= 0.12 && score < WAKE_THRESHOLD && last_near.elapsed() > Duration::from_secs(4) {
+                        last_near = Instant::now();
+                        sh.log(Kind::Sys, &format!("Casi te oigo (puntuacion {:.2}, necesito {:.2}). Habla mas cerca o mas claro.", score, WAKE_THRESHOLD));
+                    }
+                    if score < WAKE_THRESHOLD {
+                        recent = 0;
                         continue;
                     }
+                    // dos bloques seguidos por encima del umbral (o una puntuacion muy alta)
+                    recent += 1;
+                    if recent < 2 && score < 0.7 {
+                        continue;
+                    }
+                    recent = 0;
                 }
                 ww.reset();
                 sh.busy.store(true, Ordering::SeqCst);

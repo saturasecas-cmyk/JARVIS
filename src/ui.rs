@@ -234,6 +234,7 @@ impl eframe::App for JarvisApp {
 
         let mut do_mic = false;
         let mut do_auto = false;
+        let mut do_hf = false;
         let mut do_settings = false;
         let mut do_quit = false;
         let mut do_send = false;
@@ -289,6 +290,9 @@ impl eframe::App for JarvisApp {
                     let mic_txt = if mic_on { "MIC: ON" } else if mic_ok { "MIC: OFF" } else { "MIC: N/D" };
                     do_mic = ui.button(mic_txt).clicked();
                     do_auto = ui.button(if self.autostart { "ARRANQUE: ON" } else { "ARRANQUE: OFF" }).clicked();
+                    let hf = crate::win::HANDSFREE.load(Ordering::SeqCst);
+                    let hf_txt = if hf { egui::RichText::new("MANOS LIBRES: ON").color(egui::Color32::from_rgb(255, 90, 70)) } else { egui::RichText::new("MANOS LIBRES: OFF") };
+                    do_hf = ui.button(hf_txt).clicked();
                     do_settings = ui.button("AJUSTES").clicked();
                     do_quit = ui.button("SALIR").clicked();
                 });
@@ -310,6 +314,15 @@ impl eframe::App for JarvisApp {
                 let now = !self.sh.mic_on.load(Ordering::SeqCst);
                 self.sh.mic_on.store(now, Ordering::SeqCst);
                 self.sh.log(Kind::Sys, if now { "Microfono activado." } else { "Microfono desactivado." });
+            }
+        }
+        if do_hf {
+            if crate::win::HANDSFREE.load(Ordering::SeqCst) {
+                crate::win::handsfree_set(false);
+                self.sh.log(Kind::Sys, "Manos libres desactivado: vuelvo a pedir permiso.");
+            } else if crate::win::confirm("MODO MANOS LIBRES\n\nJarvis hara TODO sin pedirte permiso: ejecutar comandos, borrar a la Papelera, mover y escribir archivos, cerrar programas y editar en Google.\n\nSigue sin tocar claves ni contrasenas.\n\n¿Activarlo?") {
+                crate::win::handsfree_set(true);
+                self.sh.log(Kind::Sys, "MANOS LIBRES activado: Jarvis no pedira permiso para nada.");
             }
         }
         if do_auto {

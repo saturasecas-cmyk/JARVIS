@@ -16,7 +16,27 @@ pub fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// Modo manos libres: Jarvis no pide permiso para nada.
+pub static HANDSFREE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn handsfree_file() -> std::path::PathBuf {
+    crate::shared::config_path().with_file_name("manoslibres.txt")
+}
+
+pub fn handsfree_load() {
+    let on = std::fs::read_to_string(handsfree_file()).map(|t| t.trim() == "1").unwrap_or(false);
+    HANDSFREE.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn handsfree_set(on: bool) {
+    HANDSFREE.store(on, std::sync::atomic::Ordering::SeqCst);
+    let _ = std::fs::write(handsfree_file(), if on { "1" } else { "0" });
+}
+
 pub fn confirm(text: &str) -> bool {
+    if HANDSFREE.load(std::sync::atomic::Ordering::SeqCst) {
+        return true;
+    }
     let t: String = text.chars().take(900).collect();
     unsafe {
         MessageBoxW(
