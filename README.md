@@ -23,3 +23,14 @@ Solo lee/escribe en Escritorio, Documentos y Descargas; bloquea rutas del sistem
 
 ## Worker
 `worker.js` + `wrangler.toml`; secreto `JARVIS_TOKEN`. El flujo `deploy-worker.yml` es opcional.
+
+## Permisos de Jarvis
+- **PC:** RAM/CPU/discos/procesos en vivo, cerrar procesos, ejecutar comandos de PowerShell, portapapeles, abrir y leer cualquier carpeta del disco, escribir en cualquier carpeta salvo Windows y Archivos de programa.
+- **Siempre pide confirmación en pantalla** para: escribir/sustituir archivos, mover, renombrar, borrar, cerrar ventanas o procesos, ejecutar comandos y cambiar algo en Google.
+- **Nunca toca** claves y contraseñas (`.ssh`, `.aws`, perfiles de navegador, archivos con "password", "token", "secret"...).
+- **Internet:** `web_search` y `web_fetch` funcionan ya, sin configurar nada.
+
+## Conectar Google (Drive, Docs, Sheets) — opcional
+1. En https://console.cloud.google.com crea un proyecto, activa las APIs *Drive*, *Docs* y *Sheets*, y crea unas credenciales OAuth (tipo "Aplicación web").
+2. Con https://developers.google.com/oauthplayground (usando tu propio client id/secret) autoriza los ámbitos `drive`, `documents` y `spreadsheets` y copia el *refresh token*.
+3. Guárdalos como secretos del Worker: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
