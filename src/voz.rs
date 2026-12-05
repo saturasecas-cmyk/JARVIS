@@ -213,7 +213,7 @@ pub fn selftest_synth(text: &str) -> Result<(f32, f32, Vec<u8>), String> {
     let dir = voice_dir().map(|d| d.display().to_string()).unwrap_or_default();
     let (smp, rate) = synth(&tts, text).ok_or_else(|| {
         let ls: Vec<String> = std::fs::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
-        format!("no genero audio {} (rate {}, voces {}, idioma '{}', carpeta {} = {:?})", diag, tts.sample_rate(), tts.num_speakers(), tts.lang(), dir, ls)
+        format!("no genero audio {} (rate {}, voces {}, carpeta {} = {:?})", diag, tts.sample_rate(), tts.num_speakers(), dir, ls)
     })?;
     let calc = t1.elapsed().as_secs_f32();
     let dur = smp.len() as f32 / rate as f32;
