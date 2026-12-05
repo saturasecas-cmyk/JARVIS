@@ -148,7 +148,23 @@ fn crash_log(text: &str) {
 }
 
 // ------------------------------------------------------------------ pruebas
+extern "C" {
+    fn freopen(path: *const std::os::raw::c_char, mode: *const std::os::raw::c_char, stream: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    fn __acrt_iob_func(i: u32) -> *mut std::ffi::c_void;
+}
+
+/// Redirige el stderr de C (donde escribe sherpa-onnx) a un fichero junto al programa.
+fn redirect_c_stderr() {
+    let path = exe_dir().join("voz_log.txt");
+    if let Ok(c) = std::ffi::CString::new(path.to_string_lossy().as_bytes()) {
+        unsafe {
+            freopen(c.as_ptr(), b"w\0".as_ptr() as *const _, __acrt_iob_func(2));
+        }
+    }
+}
+
 fn selftest(extra_wav: Option<&str>) -> i32 {
+    redirect_c_stderr();
     let mut lines: Vec<String> = Vec::new();
     let mut ok = true;
     let mut step = |name: &str, r: Result<String, String>| match r {

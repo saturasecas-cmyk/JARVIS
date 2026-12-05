@@ -58,6 +58,7 @@ jobs:
           $env:JARVIS_VOZ_DEBUG = "1"
           $p = Start-Process -FilePath $exe -ArgumentList "--selftest","--wav","$PWD\hey.wav" -Wait -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
           Write-Host "---- stderr ----"; Get-Content err.txt -TotalCount 60; Get-Content out.txt -TotalCount 40
+          Write-Host "---- voz_log ----"; if (Test-Path .\dist\voz_log.txt) { Get-Content .\dist\voz_log.txt -TotalCount 80 }
           $t = ".\dist\selftest.txt"
           if (Test-Path $t) { Get-Content $t } else { Write-Host "No se genero selftest.txt" }
           Remove-Item $t -ErrorAction SilentlyContinue
@@ -66,11 +67,13 @@ jobs:
         if: always()
         with:
           name: Voz-de-prueba
-          path: dist/voz_prueba.wav
+          path: |
+            dist/voz_prueba.wav
+            dist/voz_log.txt
           if-no-files-found: ignore
       - name: Quitar la prueba de la carpeta final
         shell: pwsh
-        run: Remove-Item dist/voz_prueba.wav -ErrorAction SilentlyContinue
+        run: Remove-Item dist/voz_prueba.wav, dist/voz_log.txt -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         with:
           name: Jarvis-windows
