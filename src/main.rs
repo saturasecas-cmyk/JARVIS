@@ -12,6 +12,7 @@ mod shared;
 mod tools;
 mod ui;
 mod voice;
+mod voz;
 mod wake;
 mod win;
 
@@ -98,6 +99,7 @@ fn gui_main(args: &[String]) {
     }
     if voice_on {
         voice::spawn(sh.clone());
+        std::thread::spawn(|| { let _ = voz::init(); });
     }
     // atajos globales
     {
@@ -182,6 +184,11 @@ fn selftest(extra_wav: Option<&str>) -> i32 {
             }
         })());
     }
+    step("voz neuronal (Piper)", (|| {
+        let (dur, calc, wav) = voz::selftest_synth("Hola, soy Jarvis. Todos los sistemas funcionan con normalidad, señor.")?;
+        let _ = std::fs::write(exe_dir().join("voz_prueba.wav"), &wav);
+        Ok(format!("{:.1}s de audio en {:.1}s de calculo (x{:.1} tiempo real)", dur, calc, dur / calc.max(0.001)))
+    })());
     step("atajos", if win::hotkey_selftest() { Ok("atajos globales disponibles".into()) } else { Err("RegisterHotKey fallo".into()) });
     step("ventanas y apps", Ok(format!("{} ventanas, {} apps en Inicio", win::windows().len(), tools::start_app_count())));
     step("papelera", (|| {

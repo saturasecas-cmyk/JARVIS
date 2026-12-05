@@ -1,6 +1,6 @@
 [package]
 name = "jarvis"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Jarvis: asistente de voz para Windows (puerto a Rust)"
 
@@ -20,6 +20,7 @@ eframe = { version = "0.31", default-features = false, features = ["glow", "defa
 winreg = "0.55"
 unicode-normalization = "0.1"
 walkdir = "2"
+sherpa-onnx = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dependencies.windows-sys]
@@ -33,6 +34,7 @@ features = [
   "Win32_System_Diagnostics_Debug",
   "Win32_System_SystemInformation",
   "Win32_Storage_FileSystem",
+  "Win32_Media_Audio",
 ]
 
 [profile.release]

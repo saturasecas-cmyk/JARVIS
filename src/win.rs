@@ -291,3 +291,11 @@ pub fn speak_sapi(text: &str) {
     let t: String = text.chars().take(600).collect();
     let _ = powershell(ps, &[("JARVIS_SAY", &t)], 90);
 }
+
+/// Reproduce un WAV en memoria y espera a que termine.
+pub fn play_wav(bytes: &[u8]) {
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_MEMORY, SND_NODEFAULT};
+    unsafe {
+        PlaySoundW(bytes.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY | SND_NODEFAULT);
+    }
+}

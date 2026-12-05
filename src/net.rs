@@ -62,7 +62,7 @@ async fn exchange(
                 sh.log(Kind::Jarvis, &t);
                 if sh.voice {
                     sh.set_status(Status::Speaking);
-                    let _ = tokio::task::spawn_blocking(move || win::speak_sapi(&t)).await;
+                    let _ = tokio::task::spawn_blocking(move || crate::voz::speak(&t)).await;
                 }
                 return Ok(());
             }

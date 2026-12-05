@@ -1,0 +1,72 @@
+name: Compilar Jarvis (.exe)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar modelos de "hey Jarvis" (openWakeWord)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force models | Out-Null
+          $b = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
+          foreach ($m in "melspectrogram.onnx","embedding_model.onnx","hey_jarvis_v0.1.onnx") {
+            Invoke-WebRequest "$b/$m" -OutFile "models/$m"
+          }
+          Get-ChildItem models | Select-Object Name, Length
+      - name: Descargar la voz (Piper, hombre, español de España)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_ES-davefx-medium.tar.bz2" -OutFile voz.tar.bz2
+          tar -xjf voz.tar.bz2
+          New-Item -ItemType Directory -Force dist/voz | Out-Null
+          Copy-Item -Recurse vits-piper-es_ES-davefx-medium/* dist/voz/
+          Get-ChildItem dist/voz | Select-Object Name, Length
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar
+        run: cargo build --release
+      - name: Montar carpeta
+        shell: pwsh
+        run: |
+          Copy-Item target/release/Jarvis.exe dist/Jarvis.exe
+          Get-ChildItem target/release/*.dll -ErrorAction SilentlyContinue | Copy-Item -Destination dist
+          Get-ChildItem dist | Select-Object Name, Length
+      - name: Voz de prueba (Windows dice "hey Jarvis")
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$PWD\hey.wav")
+          $s.Speak("Hey Jarvis")
+          $s.Dispose()
+      - name: Autotest dentro del .exe
+        shell: pwsh
+        run: |
+          $exe = ".\dist\Jarvis.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--selftest","--wav","$PWD\hey.wav" -Wait -PassThru
+          $t = ".\dist\selftest.txt"
+          if (Test-Path $t) { Get-Content $t } else { Write-Host "No se genero selftest.txt" }
+          Remove-Item $t -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Host "Autotest fallido (codigo $($p.ExitCode))"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Voz-de-prueba
+          path: dist/voz_prueba.wav
+          if-no-files-found: ignore
+      - name: Quitar la prueba de la carpeta final
+        shell: pwsh
+        run: Remove-Item dist/voz_prueba.wav -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-windows
+          path: dist
