@@ -1,0 +1,23 @@
+name: Depurar voz edge-tts
+
+on:
+  workflow_dispatch:
+
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          pip install edge-tts
+          python - <<'PY'
+          import inspect, edge_tts, edge_tts.drm as d, edge_tts.constants as c, edge_tts.communicate as m
+          print("VERSION", getattr(edge_tts, "__version__", "?"))
+          print("=== drm.py"); print(inspect.getsource(d))
+          print("=== constants.py"); print(inspect.getsource(c))
+          s = inspect.getsource(m)
+          i = s.find("ws_connect")
+          print("=== communicate (connect)"); print(s[max(0, i-1500):i+1200])
+          PY
