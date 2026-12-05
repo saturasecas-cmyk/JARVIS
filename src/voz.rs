@@ -38,6 +38,16 @@ fn find_model(dir: &PathBuf) -> Option<PathBuf> {
 }
 
 fn load() -> Result<OfflineTts, String> {
+    let mut diag = String::new();
+    for (name, t, cfg) in [
+        ("hola/def", "Hola", GenerationConfig::default()),
+        ("hola/sid0", "Hola", GenerationConfig { sid: 0, speed: 1.0, ..Default::default() }),
+        ("hola mundo/full", "Hola mundo.", GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, num_steps: 5, ..Default::default() }),
+        ("hello", "Hello world", GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, ..Default::default() }),
+    ] {
+        let r = tts.generate_with_config::<fn(&[f32], f32) -> bool>(t, &cfg, None);
+        diag.push_str(&format!("[{}: {}] ", name, r.map(|a| a.samples().len().to_string()).unwrap_or("None".into())));
+    }
     let dir = voice_dir().ok_or("no hay carpeta voz\\ (falta el modelo de voz)")?;
     let model = find_model(&dir).ok_or("falta el .onnx de la voz")?;
     let s = |p: PathBuf| p.to_string_lossy().to_string();
@@ -200,7 +210,7 @@ pub fn selftest_synth(text: &str) -> Result<(f32, f32, Vec<u8>), String> {
     let dir = voice_dir().map(|d| d.display().to_string()).unwrap_or_default();
     let (smp, rate) = synth(&tts, text).ok_or_else(|| {
         let ls: Vec<String> = std::fs::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
-        format!("no genero audio (rate {}, voces {}, idioma '{}', carpeta {} = {:?})", tts.sample_rate(), tts.num_speakers(), tts.lang(), dir, ls)
+        format!("no genero audio {} (rate {}, voces {}, idioma '{}', carpeta {} = {:?})", diag, tts.sample_rate(), tts.num_speakers(), tts.lang(), dir, ls)
     })?;
     let calc = t1.elapsed().as_secs_f32();
     let dur = smp.len() as f32 / rate as f32;
