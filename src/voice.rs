@@ -129,8 +129,8 @@ fn record(frames: &mut Frames) -> Result<Option<String>, String> {
             silent = 0;
         } else if speech {
             silent += 1;
-            if silent >= 7 {
-                break; // ~0,56 s de silencio
+            if silent >= 13 {
+                break; // ~1 s de silencio
             }
         } else if t0.elapsed() > Duration::from_secs(6) {
             return Ok(None);
