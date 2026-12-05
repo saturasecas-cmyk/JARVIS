@@ -291,23 +291,3 @@ pub fn speak_sapi(text: &str) {
     let t: String = text.chars().take(600).collect();
     let _ = powershell(ps, &[("JARVIS_SAY", &t)], 90);
 }
-
-/// Reproduce un MP3 con el reproductor de Windows (MCI).
-pub fn play_mp3(data: &[u8]) -> Result<(), String> {
-    use windows_sys::Win32::Media::Multimedia::mciSendStringW;
-    let path = std::env::temp_dir().join(format!("jarvis_tts_{}.mp3", std::process::id()));
-    std::fs::write(&path, data).map_err(|e| e.to_string())?;
-    let p = path.display().to_string();
-    let r = unsafe {
-        let open = mciSendStringW(w(&format!("open \"{}\" type mpegvideo alias jarvis_tts", p)).as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut());
-        if open != 0 {
-            Err("Windows no pudo abrir el audio".to_string())
-        } else {
-            mciSendStringW(w("play jarvis_tts wait").as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut());
-            mciSendStringW(w("close jarvis_tts").as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut());
-            Ok(())
-        }
-    };
-    let _ = std::fs::remove_file(&path);
-    r
-}

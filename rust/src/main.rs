@@ -10,7 +10,6 @@
 mod net;
 mod shared;
 mod tools;
-mod tts;
 mod ui;
 mod voice;
 mod wake;
@@ -183,10 +182,6 @@ fn selftest(extra_wav: Option<&str>) -> i32 {
             }
         })());
     }
-    step("voz neuronal", match tts::synth("Hola, soy Jarvis.") {
-        Ok(a) => Ok(format!("{} bytes de MP3", a.len())),
-        Err(e) => Ok(format!("AVISO, no disponible ({}); se usaria la voz de Windows", e)),
-    });
     step("atajos", if win::hotkey_selftest() { Ok("atajos globales disponibles".into()) } else { Err("RegisterHotKey fallo".into()) });
     step("ventanas y apps", Ok(format!("{} ventanas, {} apps en Inicio", win::windows().len(), tools::start_app_count())));
     step("papelera", (|| {

@@ -13,7 +13,7 @@ Cerebro y reconocimiento de voz en Cloudflare (gratis) + agente ligero en tu PC 
 - **Toca archivos**: crea carpetas, mueve, copia, renombra y borra (a la Papelera, recuperable) en Escritorio, Documentos y Descargas; mover, renombrar, borrar y cerrar ventanas piden tu permiso con una ventana.
 - Lista y cierra ventanas, sube/baja el volumen, pausa música, bloquea el PC, copia/pega/guarda en tu editor.
 - Busca archivos (también por todo tu usuario), ordena el escritorio (con permiso) y da info del PC.
-- **Habla** con la voz de Windows.
+- **Habla** con una voz masculina neuronal de Microsoft (`es-ES-AlvaroNeural`, gratis y sin clave; necesita internet). Sin internet o si el servicio falla, usa la voz masculina de Windows. Cambia de voz con la variable `JARVIS_VOICE` (por ejemplo `es-MX-JorgeNeural` o `es-AR-TomasNeural`).
 
 ## Modo segundo plano y atajos
 Jarvis tiene que estar **corriendo** para oírte (un programa cerrado no puede escuchar el micrófono), pero no hace falta tenerlo a la vista:
@@ -26,6 +26,7 @@ Jarvis tiene que estar **corriendo** para oírte (un programa cerrado no puede e
 ## Versión en Rust (ligera)
 Hay un segundo programa equivalente escrito en Rust (carpeta `rust/`): un solo `Jarvis.exe` de unos 27 MB, sin carpeta de librerías y con mucha menos memoria que la versión de Python. Misma voz, mismos atajos, mismas herramientas y mismos ajustes (comparte `%APPDATA%\Jarvis\config.json`).
 - Descárgalo en **Actions → "Compilar Jarvis Rust (.exe)" → Artifacts → `Jarvis-rust-windows`**.
+- **Voz:** la versión de Rust habla con la voz masculina de Windows (sin internet). La voz neuronal natural solo está en la versión de Python.
 - No abras a la vez la versión de Python y la de Rust: usan el mismo puerto y la segunda avisa a la primera y se cierra.
 - Su interfaz usa OpenGL; si tu tarjeta gráfica es muy antigua y la ventana no abre, usa la versión de Python.
 
