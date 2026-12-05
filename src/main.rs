@@ -218,10 +218,13 @@ fn selftest(extra_wav: Option<&str>) -> i32 {
         if gone { Ok("Papelera funciona".into()) } else { Err("no se envio a la Papelera".into()) }
     })());
     step("seguridad de rutas", (|| {
-        for bad in ["..\\..\\Windows\\system32\\cmd.exe", "C:\\Windows\\win.ini", ".ssh\\id_rsa", "contrasenas.txt"] {
+        for bad in [".ssh\\id_rsa", "contrasenas.txt", "Documentos\\.aws\\credentials"] {
             if tools::resolve(bad, false).is_ok() {
                 return Err(format!("acepto una ruta peligrosa: {}", bad));
             }
+        }
+        if tools::resolve("C:\\Windows\\prueba.txt", true).is_ok() {
+            return Err("permite escribir dentro de Windows".into());
         }
         tools::resolve("Documentos\\prueba.txt", true).map(|p| format!("rutas peligrosas rechazadas; ejemplo valido: {}", p.display()))
     })());
