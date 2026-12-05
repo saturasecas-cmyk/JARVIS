@@ -299,3 +299,53 @@ pub fn play_wav(bytes: &[u8]) {
         PlaySoundW(bytes.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY | SND_NODEFAULT);
     }
 }
+
+/// PowerShell capturando la salida (stdout + stderr), con limite de tiempo.
+pub fn powershell_out(script: &str, envs: &[(&str, &str)], secs: u64) -> Result<(i32, String), String> {
+    use std::io::Read;
+    let full = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; {}", script);
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", &full])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .creation_flags(0x0800_0000);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let mut so = child.stdout.take().ok_or("sin stdout")?;
+    let mut se = child.stderr.take().ok_or("sin stderr")?;
+    let t1 = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        let _ = so.read_to_end(&mut b);
+        String::from_utf8_lossy(&b).to_string()
+    });
+    let t2 = std::thread::spawn(move || {
+        let mut b = Vec::new();
+        let _ = se.read_to_end(&mut b);
+        String::from_utf8_lossy(&b).to_string()
+    });
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                let out = t1.join().unwrap_or_default();
+                let err = t2.join().unwrap_or_default();
+                let mut text = out.trim().to_string();
+                if !err.trim().is_empty() {
+                    text.push_str("\n[errores] ");
+                    text.push_str(err.trim());
+                }
+                return Ok((st.code().unwrap_or(-1), text));
+            }
+            Ok(None) => {
+                if Instant::now() > deadline {
+                    let _ = child.kill();
+                    return Err("el comando tardo demasiado y se cancelo".into());
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
