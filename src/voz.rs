@@ -116,7 +116,7 @@ pub fn wav_bytes(samples: &[f32], rate: u32) -> Vec<u8> {
 }
 
 fn synth(tts: &OfflineTts, text: &str) -> Option<(Vec<f32>, u32)> {
-    let cfg = GenerationConfig { sid: 0, speed: 1.0, ..Default::default() };
+    let cfg = GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, num_steps: 5, ..Default::default() };
     let a = tts.generate_with_config::<fn(&[f32], f32) -> bool>(text, &cfg, None)?;
     Some((a.samples().to_vec(), a.sample_rate() as u32))
 }
@@ -197,7 +197,11 @@ pub fn selftest_synth(text: &str) -> Result<(f32, f32, Vec<u8>), String> {
     let tts = load()?;
     let carga = t0.elapsed().as_secs_f32();
     let t1 = std::time::Instant::now();
-    let (smp, rate) = synth(&tts, text).ok_or("no genero audio")?;
+    let dir = voice_dir().map(|d| d.display().to_string()).unwrap_or_default();
+    let (smp, rate) = synth(&tts, text).ok_or_else(|| {
+        let ls: Vec<String> = std::fs::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+        format!("no genero audio (rate {}, voces {}, idioma '{}', carpeta {} = {:?})", tts.sample_rate(), tts.num_speakers(), tts.lang(), dir, ls)
+    })?;
     let calc = t1.elapsed().as_secs_f32();
     let dur = smp.len() as f32 / rate as f32;
     let peak = smp.iter().fold(0.0f32, |m, x| m.max(x.abs()));
