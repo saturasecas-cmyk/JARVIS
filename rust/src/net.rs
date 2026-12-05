@@ -10,7 +10,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::shared::{Kind, Shared, Status};
-use crate::{tools, win};
+use crate::tools;
 
 fn short_args(args: &Value) -> String {
     let first = args.as_object().and_then(|o| o.values().next()).map(|v| match v {
@@ -62,7 +62,7 @@ async fn exchange(
                 sh.log(Kind::Jarvis, &t);
                 if sh.voice {
                     sh.set_status(Status::Speaking);
-                    let _ = tokio::task::spawn_blocking(move || win::speak(&t)).await;
+                    let _ = tokio::task::spawn_blocking(move || crate::tts::speak(&t)).await;
                 }
                 return Ok(());
             }

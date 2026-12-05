@@ -27,6 +27,13 @@ jobs:
           foreach ($m in "melspectrogram.onnx","embedding_model.onnx","hey_jarvis_v0.1.onnx") {
             Copy-Item (Join-Path $d $m) "rust/models/$m"
           }
+      - name: Constantes de la voz neuronal (edge-tts, siempre al dia)
+        shell: pwsh
+        run: |
+          pip install edge-tts
+          python -c "import edge_tts.constants as c, json; h=dict(c.WSS_HEADERS); h.pop('Accept-Encoding',None); json.dump({'base_url':c.BASE_URL,'token':c.TRUSTED_CLIENT_TOKEN,'sec_version':c.SEC_MS_GEC_VERSION,'headers':h}, open('rust/models/edge.json','w'))"
+          Get-Content rust/models/edge.json
+          python -c "import inspect, edge_tts.communicate as m; s=inspect.getsource(m); i=s.find('def ssml_headers_plus_data'); print(s[i:i+700]); j=s.find('speech.config'); print(s[j-400:j+700])"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
