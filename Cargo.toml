@@ -20,7 +20,7 @@ eframe = { version = "0.31", default-features = false, features = ["glow", "defa
 winreg = "0.55"
 unicode-normalization = "0.1"
 walkdir = "2"
-sherpa-onnx = "2"
+sherpa-onnx = "=1.13.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dependencies.windows-sys]

@@ -119,7 +119,7 @@ pub fn wav_bytes(samples: &[f32], rate: u32) -> Vec<u8> {
 }
 
 fn synth(tts: &OfflineTts, text: &str) -> Option<(Vec<f32>, u32)> {
-    let cfg = GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, num_steps: 5, ..Default::default() };
+    let cfg = GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, ..Default::default() };
     let a = tts.generate_with_config::<fn(&[f32], f32) -> bool>(text, &cfg, None)?;
     Some((a.samples().to_vec(), a.sample_rate() as u32))
 }
@@ -204,7 +204,7 @@ pub fn selftest_synth(text: &str) -> Result<(f32, f32, Vec<u8>), String> {
     for (name, t, cfg) in [
         ("hola/def", "Hola", GenerationConfig::default()),
         ("hola/sid0", "Hola", GenerationConfig { sid: 0, speed: 1.0, ..Default::default() }),
-        ("hola mundo/full", "Hola mundo.", GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, num_steps: 5, ..Default::default() }),
+        ("hola mundo/full", "Hola mundo.", GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, ..Default::default() }),
         ("hello", "Hello world", GenerationConfig { sid: 0, speed: 1.0, silence_scale: 0.2, ..Default::default() }),
     ] {
         let r = tts.generate_with_config::<fn(&[f32], f32) -> bool>(t, &cfg, None);
