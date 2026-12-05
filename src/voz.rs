@@ -53,7 +53,7 @@ fn load() -> Result<OfflineTts, String> {
                 ..Default::default()
             },
             num_threads: 2,
-            debug: false,
+            debug: std::env::var("JARVIS_VOZ_DEBUG").is_ok(),
             ..Default::default()
         },
         ..Default::default()

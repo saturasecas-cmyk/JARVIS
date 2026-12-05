@@ -31,6 +31,9 @@ jobs:
           New-Item -ItemType Directory -Force dist/voz | Out-Null
           Copy-Item -Recurse vits-piper-es_ES-davefx-medium/* dist/voz/
           Get-ChildItem dist/voz | Select-Object Name, Length
+          Get-ChildItem dist/voz/espeak-ng-data | Select-Object -First 12 Name
+          (Get-ChildItem -Recurse dist/voz/espeak-ng-data).Count
+          Get-Content dist/voz/tokens.txt -TotalCount 8
       - uses: Swatinem/rust-cache@v2
       - name: Compilar
         run: cargo build --release
@@ -52,7 +55,9 @@ jobs:
         shell: pwsh
         run: |
           $exe = ".\dist\Jarvis.exe"
-          $p = Start-Process -FilePath $exe -ArgumentList "--selftest","--wav","$PWD\hey.wav" -Wait -PassThru
+          $env:JARVIS_VOZ_DEBUG = "1"
+          $p = Start-Process -FilePath $exe -ArgumentList "--selftest","--wav","$PWD\hey.wav" -Wait -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+          Write-Host "---- stderr ----"; Get-Content err.txt -TotalCount 60; Get-Content out.txt -TotalCount 40
           $t = ".\dist\selftest.txt"
           if (Test-Path $t) { Get-Content $t } else { Write-Host "No se genero selftest.txt" }
           Remove-Item $t -ErrorAction SilentlyContinue
