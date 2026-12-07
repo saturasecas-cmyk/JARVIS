@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 // Modelos gratuitos de Workers AI. Gemma 4 (de Google) con llamadas a herramientas; si falla, Llama.
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const FALLBACK_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const FALLBACK_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const STT_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const MAX_STEPS = 10;
 // Si existe el secreto GEMINI_API_KEY se usa Gemini como cerebro; si falla, se cae a Workers AI.
@@ -528,11 +528,15 @@ export class JarvisHub extends DurableObject {
     }
     let res;
     try {
-      res = await this.env.AI.run(MODEL, { messages, tools: TOOLS, max_tokens: 300 });
+      res = await this.env.AI.run(MODEL, { messages, tools: TOOLS, max_tokens: 700, chat_template_kwargs: { enable_thinking: false } });
     } catch (e) {
       // Reserva: Llama no usa ids de herramienta ni tool_calls en el historial.
       const plain = messages.map((m) => (m.tool_calls ? { role: "assistant", content: "(usé herramientas)" } : m));
-      res = await this.env.AI.run(FALLBACK_MODEL, { messages: plain, tools: TOOLS, max_tokens: 400 });
+      try {
+        res = await this.env.AI.run(FALLBACK_MODEL, { messages: plain, tools: TOOLS, max_tokens: 500 });
+      } catch (e2) {
+        throw new Error("cerebro principal: " + String(e.message).slice(0, 160) + " | reserva: " + String(e2.message).slice(0, 160));
+      }
     }
     // Formato nuevo (OpenAI: choices) o formato clásico de Workers AI (response / tool_calls).
     const msg = res.choices?.[0]?.message;
