@@ -44,7 +44,7 @@ jobs:
           Get-Content dist/voz/tokens.txt -TotalCount 8
       - uses: Swatinem/rust-cache@v2
       - name: Compilar
-        run: cargo build --release
+        run: cargo build --release -vv
       - name: Montar carpeta
         shell: pwsh
         run: |
