@@ -7,8 +7,12 @@ on:
       - "src/**"
       - "Cargo.toml"
       - ".github/workflows/build.yml"
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar una release con la version de Cargo.toml"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -82,13 +86,14 @@ jobs:
         with:
           name: Jarvis-windows
           path: dist
-      - name: Publicar la version en GitHub (solo con etiqueta v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar la version en GitHub
+        if: ${{ inputs.publicar }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $tag = "v$ver"
           $zip = "Jarvis-$tag-windows.zip"
           Compress-Archive -Path dist/* -DestinationPath $zip
-          gh release create $tag $zip --title "Jarvis $tag" --notes "Jarvis $tag para Windows (solo Rust). Descomprime el zip y abre Jarvis.exe; deja la carpeta voz junto al .exe. En Ajustes pon la URL del Worker y tu token. Mira el README para atajos, permisos y modo manos libres."
+          gh release create $tag $zip --target "${{ github.sha }}" --title "Jarvis $tag" --notes "Jarvis $tag para Windows (solo Rust). Descomprime el zip y abre Jarvis.exe; deja la carpeta voz junto al .exe. En Ajustes pon la URL del Worker y tu token. Mira el README para atajos, permisos y modo manos libres."
